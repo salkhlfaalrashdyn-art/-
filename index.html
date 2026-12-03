@@ -14,6 +14,7 @@
       --warn: #f59e0b;
       --err: #ef4444;
       --laser: #ff2a2a;
+      --wa: #25d366;
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     body {
@@ -128,23 +129,35 @@
       font-weight: 800;
       cursor: pointer;
     }
-    .result-banner {
+    .result-box {
       width: 100%;
       max-width: 440px;
-      padding: 16px;
+      padding: 14px 16px;
       border-radius: 16px;
       background: var(--card);
       border: 1px solid rgba(255,255,255,0.1);
       text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .result-text {
       font-size: 1rem;
       font-weight: 800;
       line-height: 1.45;
-      min-height: 64px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
     }
-    .r-idle { color: var(--muted); }
+    .wa-btn {
+      display: none;
+      text-decoration: none;
+      background: var(--wa);
+      color: #052e16;
+      font-weight: 800;
+      font-size: 0.95rem;
+      padding: 10px 18px;
+      border-radius: 12px;
+    }
+    .r-idle .result-text { color: var(--muted); }
     .r-busy { color: #93c5fd; background: rgba(30,58,138,0.32); border-color: rgba(59,130,246,0.45); }
     .r-ok   { color: #6ee7b7; background: rgba(6,95,70,0.42); border-color: rgba(16,185,129,0.55); }
     .r-warn { color: #fcd34d; background: rgba(146,64,14,0.42); border-color: rgba(245,158,11,0.55); }
@@ -174,13 +187,18 @@
     </div>
   </div>
 
-  <div class="result-banner r-idle" id="resultBanner">جاهز للمسح</div>
+  <div class="result-box r-idle" id="resultBox">
+    <div class="result-text" id="resultText">جاهز للمسح</div>
+    <a class="wa-btn" id="waBtn" href="#" target="_blank" rel="noopener">إرسال واتساب</a>
+  </div>
 
   <script>
     const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxNj-SBJajvA_TRh96znPSRvHXNOMwow0hqWYXFthbolgFHhD8xYb1J7EXkOhpa9qOF/exec";
     const qrScanner = new Html5Qrcode("qrBox");
     const startOverlay = document.getElementById("startOverlay");
-    const resultBanner = document.getElementById("resultBanner");
+    const resultBox = document.getElementById("resultBox");
+    const resultText = document.getElementById("resultText");
+    const waBtn = document.getElementById("waBtn");
 
     let facingMode = "environment";
     let busy = false;
@@ -188,9 +206,16 @@
     let lastTime = 0;
     let audioCtx = null;
 
-    function setBanner(text, cls) {
-      resultBanner.className = "result-banner " + cls;
-      resultBanner.textContent = text;
+    function setResult(text, cls, waUrl) {
+      resultBox.className = "result-box " + cls;
+      resultText.textContent = text;
+      if (waUrl) {
+        waBtn.href = waUrl;
+        waBtn.style.display = "inline-block";
+      } else {
+        waBtn.style.display = "none";
+        waBtn.href = "#";
+      }
     }
 
     function beep(ok) {
@@ -222,7 +247,7 @@
       lastCode = clean;
       lastTime = now;
       beep(true);
-      setBanner("تم المسح — جاري التسجيل...", "r-busy");
+      setResult("تم المسح — جاري التسجيل...", "r-busy", "");
 
       try {
         const endpoint = WEB_APP_URL + "?qrData=" + encodeURIComponent(clean) + "&t=" + now;
@@ -232,27 +257,26 @@
 
         if (res.status === "success") {
           beep(true);
-          setBanner(res.message, "r-ok");
+          setResult(res.message, "r-ok", res.waUrl || "");
         } else if (res.status === "warning") {
           beep(false);
-          setBanner(res.message, "r-warn");
+          setResult(res.message, "r-warn", "");
         } else {
           beep(false);
-          setBanner(res.message || "تعذر التسجيل", "r-err");
+          setResult(res.message || "تعذر التسجيل", "r-err", "");
         }
       } catch (e) {
         beep(false);
-        setBanner("تعذر الاتصال برابط Apps Script — تحقق من نشره للجميع", "r-err");
+        setResult("تعذر الاتصال برابط Apps Script", "r-err", "");
       }
 
       setTimeout(() => {
         busy = false;
-        setBanner("وجّه الليزر نحو الطالب التالي", "r-idle");
       }, 1500);
     }
 
     async function startCamera() {
-      setBanner("جاري تشغيل الكاميرا...", "r-busy");
+      setResult("جاري تشغيل الكاميرا...", "r-busy", "");
       try {
         if (qrScanner.isScanning) await qrScanner.stop();
         await qrScanner.start(
@@ -262,9 +286,9 @@
           () => {}
         );
         startOverlay.style.display = "none";
-        setBanner("وجّه الليزر نحو رمز QR", "r-idle");
+        setResult("وجّه الليزر نحو رمز QR", "r-idle", "");
       } catch (e) {
-        setBanner("تعذر فتح الكاميرا — تأكد من إذن الكاميرا للمتصفح", "r-err");
+        setResult("تعذر فتح الكاميرا — تأكد من إذن الكاميرا للمتصفح", "r-err", "");
       }
     }
 
