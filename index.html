@@ -136,7 +136,7 @@
       background: var(--card);
       border: 1px solid rgba(255,255,255,0.1);
       text-align: center;
-      font-size: 1.02rem;
+      font-size: 1rem;
       font-weight: 800;
       line-height: 1.45;
       min-height: 64px;
@@ -177,7 +177,7 @@
   <div class="result-banner r-idle" id="resultBanner">جاهز للمسح</div>
 
   <script>
-    const WEB_APP_URL = "Https://script.google.com/macros/s/AKfycbxNj-SBJajvA_TRh96znPSRvHXNOMwow0hqWYXFthbolgFHhD8xYb1J7EXkOhpa9qOF/exec";
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxNj-SBJajvA_TRh96znPSRvHXNOMwow0hqWYXFthbolgFHhD8xYb1J7EXkOhpa9qOF/exec";
     const qrScanner = new Html5Qrcode("qrBox");
     const startOverlay = document.getElementById("startOverlay");
     const resultBanner = document.getElementById("resultBanner");
@@ -214,22 +214,22 @@
 
     async function onScan(decodedText) {
       const now = Date.now();
-      if (!decodedText || busy) return;
-      if (decodedText === lastCode && now - lastTime < 3000) return;
+      const clean = String(decodedText || "").trim();
+      if (!clean || busy) return;
+      if (clean === lastCode && now - lastTime < 3000) return;
 
       busy = true;
-      lastCode = decodedText;
+      lastCode = clean;
       lastTime = now;
       beep(true);
       setBanner("تم المسح — جاري التسجيل...", "r-busy");
 
       try {
-        const resp = await fetch(WEB_APP_URL, {
-          method: "POST",
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify({ qrData: decodedText.trim() })
-        });
-        const res = await resp.json();
+        const endpoint = WEB_APP_URL + "?qrData=" + encodeURIComponent(clean) + "&t=" + now;
+        const resp = await fetch(endpoint, { method: "GET", cache: "no-store" });
+        const text = await resp.text();
+        const res = JSON.parse(text);
+
         if (res.status === "success") {
           beep(true);
           setBanner(res.message, "r-ok");
@@ -238,11 +238,11 @@
           setBanner(res.message, "r-warn");
         } else {
           beep(false);
-          setBanner(res.message, "r-err");
+          setBanner(res.message || "تعذر التسجيل", "r-err");
         }
       } catch (e) {
         beep(false);
-        setBanner("تعذر إرسال البيانات إلى الجدول", "r-err");
+        setBanner("تعذر الاتصال برابط Apps Script — تحقق من نشره للجميع", "r-err");
       }
 
       setTimeout(() => {
