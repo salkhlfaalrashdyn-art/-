@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>حملة الفجر</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --card: #111827;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #10b981;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --laser: #ff2a2a;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 14px;
+      gap: 12px;
+    }
+    .topbar {
+      width: 100%;
+      max-width: 440px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .brand {
+      font-size: 1.1rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+    .btn-small {
+      background: rgba(255,255,255,0.08);
+      color: var(--text);
+      border: 1px solid rgba(255,255,255,0.14);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .scanner-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 440px;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      border-radius: 20px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.12);
+    }
+    #qrBox, #qrBox video {
+      width: 100% !important;
+      height: 100% !important;
+      object-fit: cover !important;
+    }
+    .laser-layer {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 3;
+    }
+    .laser-box {
+      width: 76%;
+      height: 64%;
+      position: relative;
+      border: 2px solid rgba(255,255,255,0.45);
+      border-radius: 14px;
+      box-shadow: 0 0 0 999px rgba(7, 11, 20, 0.35);
+    }
+    .laser-line {
+      position: absolute;
+      left: 4%;
+      right: 4%;
+      top: 50%;
+      height: 3px;
+      background: var(--laser);
+      box-shadow: 0 0 12px var(--laser), 0 0 24px rgba(255, 42, 42, 0.8);
+      border-radius: 999px;
+      animation: sweep 1.5s ease-in-out infinite alternate;
+    }
+    @keyframes sweep {
+      0%   { top: 14%; }
+      100% { top: 86%; }
+    }
+    .start-overlay {
+      position: absolute;
+      inset: 0;
+      background: var(--card);
+      z-index: 6;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      text-align: center;
+      gap: 12px;
+    }
+    .start-btn {
+      background: var(--accent);
+      color: #042f1a;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 24px;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .result-banner {
+      width: 100%;
+      max-width: 440px;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--card);
+      border: 1px solid rgba(255,255,255,0.1);
+      text-align: center;
+      font-size: 1.02rem;
+      font-weight: 800;
+      line-height: 1.45;
+      min-height: 64px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .r-idle { color: var(--muted); }
+    .r-busy { color: #93c5fd; background: rgba(30,58,138,0.32); border-color: rgba(59,130,246,0.45); }
+    .r-ok   { color: #6ee7b7; background: rgba(6,95,70,0.42); border-color: rgba(16,185,129,0.55); }
+    .r-warn { color: #fcd34d; background: rgba(146,64,14,0.42); border-color: rgba(245,158,11,0.55); }
+    .r-err  { color: #fca5a5; background: rgba(153,27,27,0.42); border-color: rgba(239,68,68,0.55); }
+  </style>
+  <script src="https://unpkg.com/html5-qrcode"></script>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <span>حملة الفجر</span>
+    </div>
+    <button class="btn-small" id="flipBtn" type="button">تبديل الكاميرا</button>
+  </div>
+
+  <div class="scanner-wrap">
+    <div id="qrBox"></div>
+    <div class="laser-layer">
+      <div class="laser-box"><div class="laser-line"></div></div>
+    </div>
+    <div class="start-overlay" id="startOverlay">
+      <div style="font-size:1.08rem;font-weight:800;">مسح متعدد سريع</div>
+      <div style="color:var(--muted);font-size:0.88rem;">اضغط لبدء المسح المستمر بالليزر والصوت</div>
+      <button class="start-btn" id="startBtn" type="button">بدء المسح</button>
+    </div>
+  </div>
+
+  <div class="result-banner r-idle" id="resultBanner">جاهز للمسح</div>
+
+  <script>
+    const WEB_APP_URL = "Https://script.google.com/macros/s/AKfycbxNj-SBJajvA_TRh96znPSRvHXNOMwow0hqWYXFthbolgFHhD8xYb1J7EXkOhpa9qOF/exec";
+    const qrScanner = new Html5Qrcode("qrBox");
+    const startOverlay = document.getElementById("startOverlay");
+    const resultBanner = document.getElementById("resultBanner");
+
+    let facingMode = "environment";
+    let busy = false;
+    let lastCode = "";
+    let lastTime = 0;
+    let audioCtx = null;
+
+    function setBanner(text, cls) {
+      resultBanner.className = "result-banner " + cls;
+      resultBanner.textContent = text;
+    }
+
+    function beep(ok) {
+      try {
+        if (navigator.vibrate) navigator.vibrate(ok ? 110 : [90, 60, 90]);
+      } catch (e) {}
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.type = ok ? "triangle" : "sawtooth";
+        osc.frequency.value = ok ? 1046 : 270;
+        gain.gain.value = 0.22;
+        osc.start();
+        setTimeout(() => osc.stop(), ok ? 140 : 250);
+      } catch (e) {}
+    }
+
+    async function onScan(decodedText) {
+      const now = Date.now();
+      if (!decodedText || busy) return;
+      if (decodedText === lastCode && now - lastTime < 3000) return;
+
+      busy = true;
+      lastCode = decodedText;
+      lastTime = now;
+      beep(true);
+      setBanner("تم المسح — جاري التسجيل...", "r-busy");
+
+      try {
+        const resp = await fetch(WEB_APP_URL, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({ qrData: decodedText.trim() })
+        });
+        const res = await resp.json();
+        if (res.status === "success") {
+          beep(true);
+          setBanner(res.message, "r-ok");
+        } else if (res.status === "warning") {
+          beep(false);
+          setBanner(res.message, "r-warn");
+        } else {
+          beep(false);
+          setBanner(res.message, "r-err");
+        }
+      } catch (e) {
+        beep(false);
+        setBanner("تعذر إرسال البيانات إلى الجدول", "r-err");
+      }
+
+      setTimeout(() => {
+        busy = false;
+        setBanner("وجّه الليزر نحو الطالب التالي", "r-idle");
+      }, 1500);
+    }
+
+    async function startCamera() {
+      setBanner("جاري تشغيل الكاميرا...", "r-busy");
+      try {
+        if (qrScanner.isScanning) await qrScanner.stop();
+        await qrScanner.start(
+          { facingMode: facingMode },
+          { fps: 15, qrbox: { width: 240, height: 240 } },
+          onScan,
+          () => {}
+        );
+        startOverlay.style.display = "none";
+        setBanner("وجّه الليزر نحو رمز QR", "r-idle");
+      } catch (e) {
+        setBanner("تعذر فتح الكاميرا — تأكد من إذن الكاميرا للمتصفح", "r-err");
+      }
+    }
+
+    document.getElementById("startBtn").addEventListener("click", startCamera);
+    document.getElementById("flipBtn").addEventListener("click", () => {
+      facingMode = facingMode === "environment" ? "user" : "environment";
+      startCamera();
+    });
+  </script>
+</body>
+</html>
