@@ -237,7 +237,7 @@
       const now = Date.now();
       const clean = String(decodedText || "").trim();
       if (!clean || busy) return;
-      if (clean === lastCode && now - lastTime < 3000) return;
+      if (clean === lastCode && now - lastTime < 2500) return;
 
       busy = true;
       lastCode = clean;
@@ -247,7 +247,7 @@
 
       try {
         const endpoint = WEB_APP_URL + "?qrData=" + encodeURIComponent(clean) + "&t=" + now;
-        const resp = await fetch(endpoint, { method: "GET", cache: "no-store" });
+        const resp = await fetch(endpoint, { method: "GET", redirect: "follow" });
         const text = await resp.text();
         const res = JSON.parse(text);
 
@@ -263,12 +263,12 @@
         }
       } catch (e) {
         beep(false);
-        setResult("تعذر الاتصال برابط Apps Script", "r-err");
+        setResult("خطأ في الاتصال — جرّب إعادة المسح أو افتح في Chrome", "r-err");
       }
 
       setTimeout(() => {
         busy = false;
-      }, 1500);
+      }, 900);
     }
 
     function stopAllCameras() {
@@ -296,7 +296,7 @@
       }
       await qrFallbackScanner.start(
         { facingMode: facingMode },
-        { fps: 10, qrbox: { width: 260, height: 260 } },
+        { fps: 12, qrbox: { width: 260, height: 260 } },
         (decodedText) => handleDecoded(decodedText),
         () => {}
       );
@@ -344,7 +344,7 @@
                 handleDecoded(codes[0].rawValue);
               }
             } catch (e) {}
-          }, 180);
+          }, 140);
         } else {
           await startFallbackHtml5Qrcode();
         }
