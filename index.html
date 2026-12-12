@@ -71,6 +71,60 @@
     let busy = false;
     let lastCode = "";
     let lastTime = 0;
+    let audioCtx = null;
+
+    function playTone(type) {
+      try {
+        if (navigator.vibrate) {
+          if (type === "ok") navigator.vibrate(110);
+          else if (type === "warn") navigator.vibrate([80, 60, 80]);
+          else navigator.vibrate([140, 70, 140]);
+        }
+      } catch (e) {}
+
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        if (type === "ok") {
+          // صوت نجاح صافي
+          osc.type = "triangle";
+          osc.frequency.setValueAtTime(980, now);
+          osc.frequency.setValueAtTime(1240, now + 0.08);
+          gain.gain.setValueAtTime(0.25, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.start(now);
+          osc.stop(now + 0.22);
+        } else if (type === "warn") {
+          // صوت تنبيه لتكرار المسح اليوم
+          osc.type = "square";
+          osc.frequency.setValueAtTime(620, now);
+          osc.frequency.setValueAtTime(620, now + 0.13);
+          gain.gain.setValueAtTime(0.18, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        } else {
+          // صوت خطأ
+          osc.type = "sawtooth";
+          osc.frequency.setValueAtTime(260, now);
+          gain.gain.setValueAtTime(0.22, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.28);
+          osc.start(now);
+          osc.stop(now + 0.28);
+        }
+      } catch (e) {}
+    }
 
     async function sendCode(code) {
       const now = Date.now();
@@ -86,8 +140,18 @@
       try {
         const res = await fetch(WEB_APP_URL + "?qrData=" + encodeURIComponent(clean), { method: "GET" });
         const data = await res.json();
+
+        if (data.status === "warning") {
+          playTone("warn");
+        } else if (data.status === "error") {
+          playTone("err");
+        } else {
+          playTone("ok");
+        }
+
         statusEl.textContent = data.message || "تم التسجيل";
       } catch (e) {
+        playTone("err");
         statusEl.textContent = "خطأ في الاتصال";
       }
 
@@ -96,6 +160,15 @@
 
     document.getElementById("startBtn").addEventListener("click", async () => {
       statusEl.textContent = "جاري فتح الكاميرا...";
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          await audioCtx.resume();
+        }
+      } catch (e) {}
+
       try {
         if (scanner.isScanning) await scanner.stop();
         await scanner.start(
