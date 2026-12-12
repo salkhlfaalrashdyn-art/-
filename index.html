@@ -34,6 +34,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
     }
     .brand {
       font-size: 1.1rem;
@@ -48,13 +49,17 @@
       border-radius: 50%;
       background: var(--accent);
     }
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
     .btn-small {
       background: rgba(255,255,255,0.08);
       color: var(--text);
       border: 1px solid rgba(255,255,255,0.14);
       border-radius: 10px;
-      padding: 8px 12px;
-      font-size: 0.85rem;
+      padding: 8px 11px;
+      font-size: 0.82rem;
       font-weight: 700;
       cursor: pointer;
     }
@@ -68,10 +73,17 @@
       overflow: hidden;
       border: 1px solid rgba(255,255,255,0.12);
     }
-    #qrBox, #qrBox video {
+    #camVideo, #fallbackBox, #fallbackBox video {
       width: 100% !important;
       height: 100% !important;
       object-fit: cover !important;
+      display: block;
+    }
+    #fallbackBox {
+      position: absolute;
+      inset: 0;
+      display: none;
+      z-index: 2;
     }
     .laser-layer {
       position: absolute;
@@ -83,8 +95,8 @@
       z-index: 3;
     }
     .laser-box {
-      width: 78%;
-      height: 68%;
+      width: 80%;
+      height: 70%;
       position: relative;
       border: 2px solid rgba(255,255,255,0.45);
       border-radius: 14px;
@@ -145,6 +157,7 @@
     .r-ok   { color: #6ee7b7; background: rgba(6,95,70,0.42); border-color: rgba(16,185,129,0.55); }
     .r-warn { color: #fcd34d; background: rgba(146,64,14,0.42); border-color: rgba(245,158,11,0.55); }
     .r-err  { color: #fca5a5; background: rgba(153,27,27,0.42); border-color: rgba(239,68,68,0.55); }
+    #photoInput { display: none; }
   </style>
   <script src="https://unpkg.com/html5-qrcode"></script>
 </head>
@@ -155,11 +168,17 @@
       <span class="dot"></span>
       <span>حملة الفجر</span>
     </div>
-    <button class="btn-small" id="flipBtn" type="button">تبديل الكاميرا</button>
+    <div class="actions">
+      <button class="btn-small" id="photoBtn" type="button">تصوير/صورة</button>
+      <button class="btn-small" id="flipBtn" type="button">تبديل الكاميرا</button>
+    </div>
   </div>
 
+  <input type="file" id="photoInput" accept="image/*" capture="environment">
+
   <div class="scanner-wrap">
-    <div id="qrBox"></div>
+    <video id="camVideo" playsinline muted autoplay></video>
+    <div id="fallbackBox"></div>
     <div class="laser-layer">
       <div class="laser-box"><div class="laser-line"></div></div>
     </div>
@@ -174,10 +193,16 @@
 
   <script>
     const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbxNj-SBJajvA_TRh96znPSRvHXNOMwow0hqWYXFthbolgFHhD8xYb1J7EXkOhpa9qOF/exec";
-    const qrScanner = new Html5Qrcode("qrBox");
+
+    const camVideo = document.getElementById("camVideo");
+    const fallbackBox = document.getElementById("fallbackBox");
     const startOverlay = document.getElementById("startOverlay");
     const resultBox = document.getElementById("resultBox");
+    const photoInput = document.getElementById("photoInput");
 
+    let qrFallbackScanner = null;
+    let currentStream = null;
+    let scanTimer = null;
     let facingMode = "environment";
     let busy = false;
     let lastCode = "";
@@ -208,7 +233,7 @@
       } catch (e) {}
     }
 
-    async function onScan(decodedText) {
+    async function handleDecoded(decodedText) {
       const now = Date.now();
       const clean = String(decodedText || "").trim();
       if (!clean || busy) return;
@@ -246,27 +271,124 @@
       }, 1500);
     }
 
+    function stopAllCameras() {
+      if (scanTimer) {
+        clearInterval(scanTimer);
+        scanTimer = null;
+      }
+      if (currentStream) {
+        currentStream.getTracks().forEach(t => t.stop());
+        currentStream = null;
+      }
+      camVideo.srcObject = null;
+    }
+
+    async function startFallbackHtml5Qrcode() {
+      stopAllCameras();
+      camVideo.style.display = "none";
+      fallbackBox.style.display = "block";
+
+      if (!qrFallbackScanner) {
+        qrFallbackScanner = new Html5Qrcode("fallbackBox");
+      }
+      if (qrFallbackScanner.isScanning) {
+        await qrFallbackScanner.stop();
+      }
+      await qrFallbackScanner.start(
+        { facingMode: facingMode },
+        { fps: 10, qrbox: { width: 260, height: 260 } },
+        (decodedText) => handleDecoded(decodedText),
+        () => {}
+      );
+      startOverlay.style.display = "none";
+      setResult("وجّه الليزر نحو رمز QR", "r-idle");
+    }
+
     async function startCamera() {
       setResult("جاري تشغيل الكاميرا...", "r-busy");
       try {
-        if (qrScanner.isScanning) await qrScanner.stop();
-        await qrScanner.start(
-          { facingMode: facingMode },
-          { fps: 10, qrbox: { width: 280, height: 280 } },
-          onScan,
-          () => {}
-        );
+        if (qrFallbackScanner && qrFallbackScanner.isScanning) {
+          await qrFallbackScanner.stop();
+        }
+        fallbackBox.style.display = "none";
+        camVideo.style.display = "block";
+        stopAllCameras();
+
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          await startFallbackHtml5Qrcode();
+          return;
+        }
+
+        const constraints = {
+          audio: false,
+          video: {
+            facingMode: { ideal: facingMode },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        };
+
+        currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+        camVideo.srcObject = currentStream;
+        await camVideo.play();
         startOverlay.style.display = "none";
         setResult("وجّه الليزر نحو رمز QR", "r-idle");
+
+        if ("BarcodeDetector" in window) {
+          const detector = new BarcodeDetector({ formats: ["qr_code"] });
+          scanTimer = setInterval(async () => {
+            if (busy || camVideo.readyState < 2) return;
+            try {
+              const codes = await detector.detect(camVideo);
+              if (codes && codes.length > 0 && codes[0].rawValue) {
+                handleDecoded(codes[0].rawValue);
+              }
+            } catch (e) {}
+          }, 180);
+        } else {
+          await startFallbackHtml5Qrcode();
+        }
       } catch (e) {
-        setResult("تعذر فتح الكاميرا — تأكد من إذن الكاميرا للمتصفح", "r-err");
+        try {
+          await startFallbackHtml5Qrcode();
+        } catch (err2) {
+          setResult("تعذر فتح الكاميرا — افتح الرابط في Chrome وتأكد من الإذن", "r-err");
+        }
       }
     }
+
+    photoInput.addEventListener("change", async (ev) => {
+      const file = ev.target.files && ev.target.files[0];
+      if (!file) return;
+      setResult("جاري فحص الصورة...", "r-busy");
+
+      try {
+        if ("BarcodeDetector" in window) {
+          const bitmap = await createImageBitmap(file);
+          const detector = new BarcodeDetector({ formats: ["qr_code"] });
+          const codes = await detector.detect(bitmap);
+          if (codes && codes.length > 0 && codes[0].rawValue) {
+            await handleDecoded(codes[0].rawValue);
+            photoInput.value = "";
+            return;
+          }
+        }
+        const tempScanner = new Html5Qrcode("fallbackBox");
+        const decoded = await tempScanner.scanFile(file, true);
+        await handleDecoded(decoded);
+      } catch (e) {
+        setResult("لم يتم العثور على رمز QR واضح في الصورة", "r-err");
+      }
+      photoInput.value = "";
+    });
 
     document.getElementById("startBtn").addEventListener("click", startCamera);
     document.getElementById("flipBtn").addEventListener("click", () => {
       facingMode = facingMode === "environment" ? "user" : "environment";
       startCamera();
+    });
+    document.getElementById("photoBtn").addEventListener("click", () => {
+      photoInput.click();
     });
   </script>
 </body>
