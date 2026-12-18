@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -19,7 +20,7 @@
       --laser: #ff2a2a;
     }
 
-    * {
+- {
       box-sizing: border-box;
       -webkit-tap-highlight-color: transparent;
     }
@@ -71,12 +72,6 @@
       font-size: 0.85rem;
       font-weight: 700;
       cursor: pointer;
-    }
-
-    .btn-small:disabled,
-    .start-btn:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
     }
 
     .scanner-wrap {
@@ -269,10 +264,6 @@
       resultBox.textContent = text;
     }
 
-    function sleep(ms) {
-      return new Promise(resolve => setTimeout(resolve, ms));
-    }
-
     function beep(ok) {
       try {
         if (navigator.vibrate) {
@@ -306,12 +297,13 @@
 
         osc.start();
         osc.stop(audioCtx.currentTime + (ok ? 0.13 : 0.22));
+
       } catch (e) {}
     }
 
     function getQrBoxSize(viewWidth, viewHeight) {
       const size = Math.floor(
-        Math.min(viewWidth * 0.72, viewHeight * 0.72, 260)
+        Math.min(viewWidth * 0.75, viewHeight * 0.75, 280)
       );
 
       return {
@@ -353,6 +345,7 @@
         }
 
         const text = await response.text();
+
         let res;
 
         try {
@@ -364,13 +357,16 @@
         if (res.status === "success") {
           setResult(res.message || "تم تسجيل الحضور بنجاح", "r-ok");
           beep(true);
+
         } else if (res.status === "warning") {
           setResult(res.message || "تنبيه: الحضور مسجل مسبقًا", "r-warn");
           beep(false);
+
         } else {
           setResult(res.message || "تعذر تسجيل الحضور", "r-err");
           beep(false);
         }
+
       } catch (error) {
         console.error("Registration error:", error);
 
@@ -387,33 +383,6 @@
       }, 1200);
     }
 
-    async function stopScannerSafely() {
-      if (!qrScanner) return;
-
-      try {
-        if (qrScanner.isScanning) {
-          await qrScanner.stop();
-        }
-      } catch (e) {}
-
-      try {
-        await qrScanner.clear();
-      } catch (e) {}
-
-      await sleep(250);
-    }
-
-    async function tryStartWithConfig(cameraConfig, scanConfig) {
-      await qrScanner.start(
-        cameraConfig,
-        scanConfig,
-        onScan,
-        function scanFailure(errorMessage) {
-          // تجاهل أخطاء عدم اكتشاف QR في كل إطار
-        }
-      );
-    }
-
     async function startCamera() {
       if (switching) return;
 
@@ -428,83 +397,59 @@
           throw new Error("لم يتم تحميل مكتبة QR");
         }
 
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-          throw new Error("المتصفح لا يدعم الوصول للكاميرا أو الرابط غير آمن (HTTPS)");
-        }
-
-        await stopScannerSafely();
-
-        qrScanner = new Html5Qrcode("qrBox", {
-          verbose: false,
-          formatsToSupport: [
-            Html5QrcodeSupportedFormats.QR_CODE
-          ],
-          experimentalFeatures: {
-            useBarCodeDetectorIfSupported: false
-          }
-        });
-
-        const scanConfig = {
-          fps: 8,
-          qrbox: getQrBoxSize,
-          disableFlip: false
-        };
-
-        try {
-          // محاولة أولى: استخدام facingMode المطلوب
-          await tryStartWithConfig({ facingMode: facingMode }, scanConfig);
-        } catch (firstErr) {
-          const msg = String((firstErr && firstErr.message) || firstErr || "");
-          console.warn("First camera start attempt failed:", msg);
-
-          await stopScannerSafely();
+        if (!qrScanner) {
           qrScanner = new Html5Qrcode("qrBox", {
             verbose: false,
+
             formatsToSupport: [
               Html5QrcodeSupportedFormats.QR_CODE
             ],
+
             experimentalFeatures: {
               useBarCodeDetectorIfSupported: false
             }
           });
-
-          // محاولة بديلة: اختيار كاميرا مناسبة من الأجهزة المتاحة أو فتح أي كاميرا متاحة
-          const devices = await Html5Qrcode.getCameras().catch(() => []);
-          if (devices && devices.length > 0) {
-            const preferred = devices.find(d => {
-              const label = (d.label || "").toLowerCase();
-              return facingMode === "environment"
-                ? /back|rear|environment|خلفي/.test(label)
-                : /front|user|face|أمامي/.test(label);
-            });
-            const chosenId = (preferred || devices[0]).id;
-            await tryStartWithConfig(chosenId, scanConfig);
-          } else {
-            await tryStartWithConfig({ facingMode: "environment" }, scanConfig);
-          }
         }
 
+        if (qrScanner.isScanning) {
+          await qrScanner.stop();
+        }
+
+        await qrScanner.start(
+          { facingMode: facingMode },
+
+          {
+            fps: 8,
+            qrbox: getQrBoxSize,
+            aspectRatio: 1.0,
+            disableFlip: false
+          },
+
+          onScan,
+
+          function scanFailure(errorMessage) {
+            // تجاهل أخطاء عدم اكتشاف QR في كل إطار
+          }
+        );
+
         startOverlay.style.display = "none";
+
         setResult(
           "الكاميرا جاهزة — وجّه الرمز نحو الماسح",
           "r-idle"
         );
+
       } catch (error) {
         console.error("Camera error:", error);
 
-        const rawMsg = String((error && error.message) || error || "");
-        let friendlyMsg = "تعذر تشغيل الماسح: " + rawMsg;
-
-        if (rawMsg.indexOf("AbortError") !== -1 || rawMsg.toLowerCase().indexOf("timeout") !== -1) {
-          friendlyMsg =
-            "انتهت مهلة تشغيل الكاميرا (AbortError). تأكد أن الكاميرا غير مستخدمة بتطبيق آخر ثم أعد المحاولة.";
-        } else if (rawMsg.indexOf("NotAllowedError") !== -1 || rawMsg.indexOf("Permission") !== -1) {
-          friendlyMsg =
-            "تم رفض إذن الكاميرا. فعّل صلاحية الكاميرا من إعدادات المتصفح ثم أعد المحاولة.";
-        }
-
         startOverlay.style.display = "flex";
-        setResult(friendlyMsg, "r-err");
+
+        setResult(
+          "تعذر تشغيل الماسح: " +
+          (error.message || error),
+          "r-err"
+        );
+
       } finally {
         switching = false;
         startBtn.disabled = false;
@@ -522,6 +467,7 @@
 
       await startCamera();
     });
+
   </script>
 
 </body>
